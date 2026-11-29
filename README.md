@@ -5,12 +5,24 @@ room, so moderators see new signups and reports as they happen. New signups can
 be enriched with an offline GeoIP lookup and an AI bot/spam risk verdict, and
 (optionally) approved or rejected straight from Matrix with an emoji reaction.
 
+## Architecture
+
 ```mermaid
-flowchart LR
-    M[mementomori.social] -->|admin webhook| S[signup-report-monitor]
-    S -->|Matrix CS API| R[Admins room]
-    R -->|approve / reject / resolve emoji| S
-    S -->|admin API action| M
+flowchart TB
+    mastodon[(mementomori.social)] -->|admin webhook| listener
+    subgraph host [Chat server]
+        listener[signup-report-monitor<br/>webhook listener]
+        checks[Reputation checks<br/>blocklists, StopForumSpam,<br/>domain age, website]
+        ai[Claude Code<br/>reads the rules,<br/>digs into the site]
+        worker[Reaction worker]
+        listener --> checks --> ai
+    end
+    sources[(DNS blocklists<br/>and abuse APIs)] --> checks
+    web[(Websites and<br/>web search)] --> ai
+    listener -->|signup and report cards| room[Admins room in Matrix]
+    ai -->|verdict edited in,<br/>Finnish thread reply| room
+    room -->|approve, reject<br/>or resolve emoji| worker
+    worker -->|admin API| mastodon
 ```
 
 Stack: **Python 3, no Docker.** The core forwarder uses only the standard
@@ -33,6 +45,7 @@ It runs as a normal systemd service under an ordinary user account (so the
   - `mastodon.py` - X-Hub-Signature verification + admin approve/reject
   - `messages.py` - webhook payload -> Matrix message (plain + HTML)
   - `geoip.py` - offline City/ASN mmdb lookup (graceful no-op if unavailable)
+  - `reputation.py` - abuse and reputation checks run before the AI
   - `analyser.py` - AI bot/spam verdict via the claude CLI
   - `store.py` - sqlite map event_id -> account/report id (for reactions)
   - `app.py` - webhook HTTP server + event processing
@@ -47,7 +60,7 @@ It runs as a normal systemd service under an ordinary user account (so the
 git clone <repo> /home/rolle/signup-report-monitor
 cd /home/rolle/signup-report-monitor
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt      # only needed for GeoIP
+.venv/bin/pip install -r requirements.txt      # GeoIP and DNS checks
 cp .env.example .env                            # then edit .env
 sudo mkdir -p /var/log/signup-report-monitor && sudo chown rolle:rolle /var/log/signup-report-monitor
 
@@ -109,11 +122,37 @@ with an "analysing" line, then the verdict is edited in, so the slow model call
 never blocks or times out the webhook. For each signup the daemon runs
 `claude -p ... --output-format json --model opus` **as the service user** (that
 user must be logged into Claude Code), optionally with read-only web tools
-(`CLAUDE_WEB=true`) to check email/IP/domain reputation. It renders a coloured
+(`CLAUDE_WEB=true`) to dig into the applicant's website and brand. It renders a coloured
 `risk / verdict` line plus a short plain-prose assessment (the message never
 names the model). The signup application text is untrusted, so the model gets
 only `WebSearch`/`WebFetch`, never Bash. Uses the Claude Code subscription, not
 the paid API.
+
+### Reputation checks
+
+Before the model runs, the daemon checks the signup itself, so the verdict
+never depends on scraping abuse sites that block bots:
+
+- IP: Spamhaus ZEN, SpamCop, Barracuda, DroneBL, PSBL and blocklist.de DNS
+  blocklists, the Tor Project exit list, proxycheck.io (VPN, proxy, hosting)
+  and, with `ABUSEIPDB_API_KEY`, AbuseIPDB
+- IP, username and email: StopForumSpam (the email goes as an MD5 hash)
+- Email domain: free mail or disposable, MX records
+- Email domain and every website named in the application: Spamhaus DBL,
+  SURBL and URIBL, registration date (RDAP, whois fallback) and the front page
+
+Spamhaus and URIBL refuse queries that come through big public resolvers, so
+those are asked from their own name servers (needs `dnspython`). The results
+go into the prompt as facts and show in the card as short lines (IP checks,
+StopForumSpam, Email domain, Website). The prompt also carries the instance's
+live rules from `/api/v1/instance/rules`, so the verdict follows rule changes
+without a code change.
+
+### Finnish thread reply
+
+Set `FINNISH_THREAD=true` to have the model write the recommendation in
+Finnish too. It is posted as a thread reply ("Sama suomeksi:") under the
+signup card, for moderators who read only Finnish. Off by default.
 
 ### Emoji approve/reject (2C)
 
