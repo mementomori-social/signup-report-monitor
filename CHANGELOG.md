@@ -1,3 +1,13 @@
+### 2.4.0: 2026-11-29
+
+* Add own IP, email and domain reputation checks
+* Add reputation check lines to signup cards
+* Add website investigation to the AI assessment
+* Add live instance rules to the AI prompt
+* Add optional Finnish thread reply
+* Change AI to allow human-run business promotion
+* Change architecture diagram to vertical
+
 ### 2.3.1: 2026-07-08
 
 * Add CHANGELOG.md and package versioning

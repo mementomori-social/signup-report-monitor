@@ -71,7 +71,7 @@ class Config:
         # Claude analyser
         self.claude_enabled = (get("CLAUDE_ENABLED") or "false").lower() == "true"
         self.claude_bin = get("CLAUDE_BIN") or "claude"
-        self.claude_timeout = int(get("CLAUDE_TIMEOUT") or "240")
+        self.claude_timeout = int(get("CLAUDE_TIMEOUT") or "420")
         # Model alias for the latest, smartest model (e.g. "opus").
         self.claude_model = get("CLAUDE_MODEL") or "opus"
         # Allow read-only web lookups (email/IP/domain reputation) during analysis.
@@ -80,6 +80,15 @@ class Config:
         # session, so only CLAUDE_CODE_OAUTH_TOKEN (via EnvironmentFile) can
         # authenticate it. See analyser._headless_env.
         self.claude_home = get("CLAUDE_HOME") or os.path.join(here, ".claude-home")
+
+        # Optional keys for extra reputation sources. Empty = source skipped
+        # (AbuseIPDB) or used on its keyless free tier (proxycheck.io).
+        self.abuseipdb_api_key = get("ABUSEIPDB_API_KEY") or ""
+        self.proxycheck_api_key = get("PROXYCHECK_API_KEY") or ""
+
+        # Post a Finnish version of each AI recommendation as a thread reply,
+        # for moderators who read only Finnish.
+        self.finnish_thread = (get("FINNISH_THREAD") or "false").lower() == "true"
 
         # Reaction worker (emoji approve/reject). Empty = disabled.
         self.reactions_enabled = (get("REACTIONS_ENABLED") or "false").lower() == "true"

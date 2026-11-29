@@ -2,3 +2,7 @@
 # maxminddb is only used for offline GeoIP enrichment (task 2A). If it is not
 # installed, GeoIP is simply skipped.
 maxminddb>=2.2,<3
+# dnspython asks Spamhaus and URIBL from their own name servers (they refuse
+# queries via public resolvers) and checks MX records. Without it those checks
+# report as unavailable.
+dnspython>=2.4,<3

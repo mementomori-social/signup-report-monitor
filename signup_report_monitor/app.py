@@ -14,7 +14,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import analyser, geoip as geoip_mod, messages
+from . import analyser, geoip as geoip_mod, messages, reputation
 from .mastodon import MastodonAdmin, verify_signature
 from .matrix import MatrixError
 
@@ -87,7 +87,12 @@ def _run_analysis(services, obj, geoip, signup, event_id):
     """Run the (slow) analysis off the request path, then edit the verdict in."""
     cfg = services.cfg
     try:
-        verdict = analyser.analyse(cfg, signup)
+        facts = reputation.gather(cfg, signup)
+    except Exception:
+        log.exception("reputation error")
+        facts = None
+    try:
+        verdict = analyser.analyse(cfg, signup, facts)
     except Exception:
         log.exception("analysis error")
         verdict = None
@@ -95,11 +100,18 @@ def _run_analysis(services, obj, geoip, signup, event_id):
     count = _pending_count(cfg)
     try:
         plain, html = messages.format_account_created(
-            obj, cfg, geoip=geoip, verdict=final, pending_count=count)
+            obj, cfg, geoip=geoip, verdict=final, pending_count=count,
+            checks=reputation.summary(facts) if facts else None)
         services.matrix.edit_message(cfg.matrix_room_id, event_id, plain, html)
     except MatrixError as exc:
         log.error("analysis edit failed http=%s", exc.status)
         return
+    finnish = messages.format_finnish_thread(verdict) if cfg.finnish_thread else None
+    if finnish:
+        try:
+            services.matrix.send_thread_reply(cfg.matrix_room_id, event_id, *finnish)
+        except MatrixError as exc:
+            log.error("finnish thread reply failed http=%s", exc.status)
     if verdict and verdict.get("error"):
         log.info("event=account.analysis verdict=unavailable reason=%r", verdict.get("reason"))
     elif verdict:

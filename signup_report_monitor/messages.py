@@ -6,6 +6,7 @@ Layout (signup):
     Email: ...
     Language: English     (locale code shown as a language name)
     Reasons for joining: ...
+    IP checks / StopForumSpam / Email domain / Website (facts, not AI)
     <AI recommendation block>
     View pending accounts        (last line before the ping)
 
@@ -147,7 +148,7 @@ def _tail(plain_lines, html_lines, cfg, links, hint):
         html_lines.append(html.escape(hint))
 
 
-def format_account_created(obj, cfg, geoip=None, verdict=None, pending_count=None):
+def format_account_created(obj, cfg, geoip=None, verdict=None, pending_count=None, checks=None):
     username = _acct_username(obj) or "(unknown)"
     account_id = _g(obj, "id")
     pending_url = "%s/admin/accounts?origin=local&status=pending" % cfg.mastodon_base_url
@@ -170,6 +171,9 @@ def format_account_created(obj, cfg, geoip=None, verdict=None, pending_count=Non
             if translation:
                 _kv(plain_lines, html_lines, "Translation", translation)
 
+    for label, text in checks or ():
+        _kv(plain_lines, html_lines, label, text)
+
     _ai_block(plain_lines, html_lines, verdict)
 
     links = []
@@ -182,6 +186,17 @@ def format_account_created(obj, cfg, geoip=None, verdict=None, pending_count=Non
     links.append((pending_label, pending_url))
     _tail(plain_lines, html_lines, cfg, links, "React ✅ to approve, ❌ to reject")
     return "\n".join(plain_lines), "<br>".join(html_lines)
+
+
+def format_finnish_thread(verdict):
+    """Thread reply with the model's Finnish version, or None if it has none."""
+    text = _no_dash(str((verdict or {}).get("finnish") or "")).strip()
+    if not text or verdict.get("error"):
+        return None
+    emoji = _VERDICT_EMOJI.get(str(verdict.get("verdict", "")).upper(), "⚪")
+    plain = "Sama suomeksi:\n\n%s %s" % (emoji, text)
+    html_body = "<br>".join(html.escape(line) for line in text.splitlines())
+    return plain, "<strong>Sama suomeksi:</strong><br><br>%s %s" % (emoji, html_body)
 
 
 def format_report_created(obj, cfg):
