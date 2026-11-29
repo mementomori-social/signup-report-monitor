@@ -151,8 +151,9 @@ SIGNUP:
 
 _FINNISH = """Also write "finnish": the same recommendation in natural, correct \
 everyday Finnish for a moderator who reads only Finnish. Start with the \
-recommendation and the risk out of 100, then, if the reason for joining is \
-not in Finnish, a Finnish translation of it, then the assessment. Use proper \
+recommendation and the risk out of 100. Then, whenever the reason for \
+joining is not written in Finnish, always give a full Finnish translation of \
+it, labelled as the reason for joining, never skip it. Then the assessment. Use proper \
 ä, ö and å and hyphens in compound words (IP-osoite, MX-tietue), write \
 numbers as digits, no dashes between parts of a sentence, \
 plain text with line breaks between the parts, at most 1200 characters.

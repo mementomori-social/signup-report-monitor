@@ -1,3 +1,7 @@
+### 2.4.1: 2026-11-29
+
+* Fix Finnish reply skipping the reason translation
+
 ### 2.4.0: 2026-11-29
 
 * Add own IP, email and domain reputation checks
