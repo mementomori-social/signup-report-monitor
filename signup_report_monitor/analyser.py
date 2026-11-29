@@ -5,10 +5,10 @@ be logged into Claude Code). It uses the latest/smartest model and, when
 enabled, read-only web tools so it can check email-domain, IP and ASN
 reputation against online sources.
 
-Security: the signup fields (especially the free-text application) are
-attacker-controlled. We hand the model ONLY the read-only WebSearch/WebFetch
-tools (never Bash or file tools), and the prompt tells it to treat the fields
-as untrusted data, not instructions.
+Security: the signup fields (especially the free-text application) and every
+web page the model reads are attacker-controlled. The model runs with only
+WebSearch and WebFetch available (see _lockdown_args), in an empty working
+directory, and the prompt tells it to treat the fields as untrusted data.
 
 Before the model runs, the daemon gathers abuse and reputation facts itself
 (see reputation.py) and puts them in the prompt, together with the instance's
@@ -50,6 +50,30 @@ def _headless_env(cfg):
     return env
 
 log = logging.getLogger("signup-report-monitor.analyser")
+
+WEB_TOOLS = ("WebSearch", "WebFetch")
+BLOCKED_TOOLS = ("Bash", "Read", "Write", "Edit", "NotebookEdit", "Glob", "Grep",
+                 "Agent", "Task", "Skill", "Workflow", "Monitor", "ToolSearch")
+
+
+def _lockdown_args(tools):
+    """Only the given tools exist, nothing else is ever approved, no MCP.
+
+    --allowedTools alone only pre-approves: in print mode Bash and Read still
+    ran, so an injected application could read .env or run commands.
+    """
+    args = ["--tools", ",".join(tools)]
+    if tools:
+        args += ["--allowedTools", *tools]
+    return args + ["--disallowedTools", *BLOCKED_TOOLS,
+                   "--permission-mode", "dontAsk", "--strict-mcp-config"]
+
+
+def _work_dir(cfg):
+    """Empty directory for the claude subprocess, away from .env and the code."""
+    path = os.path.join(cfg.claude_home, "work")
+    os.makedirs(path, exist_ok=True)
+    return path
 
 _PROMPT_TEMPLATE = """You are a moderation assistant for the Mastodon instance \
 mementomori.social. Investigate this new signup properly, then tell the human \
@@ -258,10 +282,11 @@ def check_auth(cfg):
     cmd = [cfg.claude_bin, "-p", "Reply with exactly: ok", "--output-format", "json"]
     if cfg.claude_model:
         cmd += ["--model", cfg.claude_model]
+    cmd += _lockdown_args(())
     try:
         proc = subprocess.run(
             cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
-            env=_headless_env(cfg),
+            env=_headless_env(cfg), cwd=_work_dir(cfg),
         )
     except subprocess.TimeoutExpired:
         return False, "timed out after 60s"
@@ -289,10 +314,7 @@ def analyse(cfg, signup, facts=None):
     cmd = [cfg.claude_bin, "-p", prompt, "--output-format", "json"]
     if cfg.claude_model:
         cmd += ["--model", cfg.claude_model]
-    if cfg.claude_web:
-        # Whitelist ONLY read-only web tools; anything else is auto-denied in
-        # headless mode, so a malicious application cannot reach dangerous tools.
-        cmd += ["--allowedTools", "WebSearch", "WebFetch"]
+    cmd += _lockdown_args(WEB_TOOLS if cfg.claude_web else ())
     try:
         proc = subprocess.run(
             cmd,
@@ -301,6 +323,7 @@ def analyse(cfg, signup, facts=None):
             stdin=subprocess.DEVNULL,  # else `claude -p` waits ~3s for stdin
             timeout=cfg.claude_timeout,
             env=_headless_env(cfg),
+            cwd=_work_dir(cfg),
         )
     except subprocess.TimeoutExpired:
         reason = "timed out after %ss" % cfg.claude_timeout

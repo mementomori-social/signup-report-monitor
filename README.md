@@ -128,6 +128,15 @@ names the model). The signup application text is untrusted, so the model gets
 only `WebSearch`/`WebFetch`, never Bash. Uses the Claude Code subscription, not
 the paid API.
 
+The reason for joining and every website the model reads are written by the
+applicant, so they can contain prompt injection. The model runs with only
+`WebSearch` and `WebFetch` available (`--tools`), `--permission-mode dontAsk`,
+no MCP servers and an empty working directory, so it cannot read files such
+as `.env` or run commands. The daemon's own website check refuses addresses
+that are not on the public internet. The worst an injected application can do
+is talk the model into a softer verdict, and the verdict is only advice: a
+human still approves or rejects.
+
 ### Reputation checks
 
 Before the model runs, the daemon checks the signup itself, so the verdict

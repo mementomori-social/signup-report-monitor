@@ -117,6 +117,34 @@ def _http_get(url, headers=None, limit=PAGE_BYTES):
         return resp.status, resp.geturl(), resp.read(limit).decode("utf-8", "replace")
 
 
+def _public_host(host):
+    """True only if every address the host resolves to is on the public internet."""
+    try:
+        addrs = {info[4][0] for info in socket.getaddrinfo(host, 443)}
+    except OSError:
+        return False
+    return bool(addrs) and all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs)
+
+
+class _PublicOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _public_host(urllib.parse.urlparse(newurl).hostname or ""):
+            raise urllib.error.URLError("redirect to a non-public address")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_public_opener = urllib.request.build_opener(_PublicOnlyRedirects)
+
+
+def _http_get_public(url):
+    """GET an applicant-chosen URL without reaching this host or its network."""
+    if not _public_host(urllib.parse.urlparse(url).hostname or ""):
+        raise urllib.error.URLError("non-public address")
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with _public_opener.open(req, timeout=HTTP_TIMEOUT) as resp:
+        return resp.status, resp.geturl(), resp.read(PAGE_BYTES).decode("utf-8", "replace")
+
+
 def _http_json(url, headers=None):
     _, _, body = _http_get(url, headers=headers, limit=2_000_000)
     return json.loads(body)
@@ -294,7 +322,7 @@ def _registered(domain):
 
 def _front_page(domain):
     try:
-        status, final_url, body = _http_get("https://%s/" % domain)
+        status, final_url, body = _http_get_public("https://%s/" % domain)
     except urllib.error.HTTPError as exc:
         return {"status": exc.code}
     except Exception as exc:

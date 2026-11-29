@@ -1,3 +1,8 @@
+### 2.4.2: 2026-11-29
+
+* Fix AI analyser being able to read files and run commands
+* Fix website check reaching private addresses
+
 ### 2.4.1: 2026-11-29
 
 * Fix Finnish reply skipping the reason translation
