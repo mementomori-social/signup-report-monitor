@@ -1,3 +1,7 @@
+### 2.4.3: 2026-11-30
+
+* Add risk scoring guide to AI prompt
+
 ### 2.4.2: 2026-11-29
 
 * Fix AI analyser being able to read files and run commands

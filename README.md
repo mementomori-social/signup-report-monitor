@@ -124,7 +124,10 @@ never blocks or times out the webhook. For each signup the daemon runs
 user must be logged into Claude Code), optionally with read-only web tools
 (`CLAUDE_WEB=true`) to dig into the applicant's website and brand. It renders a coloured
 `risk / verdict` line plus a short plain-prose assessment (the message never
-names the model). The signup application text is untrusted, so the model gets
+names the model). The prompt has a scoring guide: reports about the person
+(email, username) weigh more than reports about a shared VPN address, a vague
+reason from a VPN with recent spam reports scores 75 or more, and the verdict
+follows the score (under 40 allow, 40 to 74 review, 75 or more deny). The signup application text is untrusted, so the model gets
 only `WebSearch`/`WebFetch`, never Bash. Uses the Claude Code subscription, not
 the paid API.
 
